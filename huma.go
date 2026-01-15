@@ -852,11 +852,23 @@ func Register[I, O any](api API, op Operation, handler func(context.Context, *I)
 				}
 
 				// Process body
-				unmarshaler := func(data []byte, v any) error { return api.Unmarshal(ctx.Header("Content-Type"), data, v) }
+				contentType := ctx.Header("Content-Type")
+				unmarshaler := func(data []byte, v any) error { return api.Unmarshal(contentType, data, v) }
 				validator := func(data any, res *ValidateResult) {
+					// Get schema for the actual content type (not just application/json)
+					schemaToValidate := inSchema
+					if schemaToValidate == nil && op.RequestBody != nil && op.RequestBody.Content != nil {
+						// Look up schema based on actual content type
+						if mt := op.RequestBody.Content[contentType]; mt != nil {
+							schemaToValidate = mt.Schema
+						}
+					}
+					if schemaToValidate == nil {
+						return
+					}
 					pb.Reset()
 					pb.Push("body")
-					Validate(oapi.Components.Schemas, inSchema, pb, ModeWriteToServer, data, res)
+					Validate(oapi.Components.Schemas, schemaToValidate, pb, ModeWriteToServer, data, res)
 				}
 				processErrStatus, cErr := processRegularMsgBody(body, op, v, hasInputBody, inputBodyIndex, unmarshaler, validator, defaults, res)
 				if processErrStatus > 0 {

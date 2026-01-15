@@ -370,9 +370,22 @@ func validateDiscriminator(r Registry, s *Schema, path *PathBuffer, mode Validat
 //		fmt.Println(err.Error())
 //	}
 func Validate(r Registry, s *Schema, path *PathBuffer, mode ValidateMode, v any, res *ValidateResult) {
+	if s == nil {
+		return
+	}
+
 	// Get the actual schema if this is a reference.
+	refCount := 0
 	for s.Ref != "" {
+		refCount++
 		s = r.SchemaFromRef(s.Ref)
+		if s == nil {
+			// Don't continue - this will cause a panic
+			return
+		}
+		if refCount > 10 {
+			break
+		}
 	}
 
 	if s.OneOf != nil {
